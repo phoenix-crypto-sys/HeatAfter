@@ -221,3 +221,18 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project data & OS files (keep directory placeholders, ignore large raw/processed datasets)
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+*.parquet
+*.tif
+*.tiff
+*.gpkg
+*.shp
+*.dbf
+*.shx
+.DS_Store
+Thumbs.db
