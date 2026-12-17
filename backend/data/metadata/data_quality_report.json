@@ -1,0 +1,53 @@
+{
+  "generated_at": "2026-12-17T06:50:30.101483+00:00",
+  "dataset_name": "HeatAfter Hyderabad 14-Zone Starter Dataset",
+  "dataset_version": "1.0.0-starter-hybrid",
+  "data_status": "synthetic_hybrid_scenario_input",
+  "confidence": "low_prototype_scenario",
+  "source_note": "Synthetic/hybrid 14-zone demonstration inputs supplied for WoxHack Problem Statement 8.3. Not verified ward-level sensor measurements, official utility outages, or satellite LST.",
+  "temperature_disclaimer": "temp_c is a hypothetical scenario reference temperature in Celsius, not observed IMD air temperature, satellite land surface temperature (LST), or Urban Heat Island (UHI) intensity.",
+  "record_count": 14,
+  "json_csv_parity": "exact_match",
+  "parity_issues": [],
+  "formula_observations": {
+    "risk_direct_formula": "(power_stress + water_stress + transport_stress + hospital_stress) / 4",
+    "risk_score_formula": "risk_direct + (0.1 * cascade_strength)",
+    "rounding_convention": "Starter values match full-precision calculation followed by round-half-up to 2 decimals (notably Charminar / Old City and LB Nagar at 0.625 -> 0.63; Uppal unrounded 0.6335 -> 0.63).",
+    "notable_rounding_differences": [
+      {
+        "zone": "Uppal",
+        "rank": 4,
+        "stored_risk_direct": 0.63,
+        "exact_risk_direct": 0.6275,
+        "stored_risk_score": 0.63,
+        "exact_risk_score_from_unrounded": 0.6335,
+        "exact_risk_score_from_stored_direct": 0.636,
+        "note": "Canonical values reflect half-up 2-decimal rounding from full-precision intermediate risk_direct."
+      }
+    ],
+    "tied_risk_scores": {
+      "0.63": [
+        "Charminar / Old City",
+        "LB Nagar",
+        "Uppal"
+      ],
+      "0.54": [
+        "Mehdipatnam",
+        "Patancheru (industrial)"
+      ]
+    },
+    "zones_with_zero_baseline_cascade": [
+      "Charminar / Old City",
+      "LB Nagar",
+      "Mehdipatnam",
+      "Secunderabad",
+      "Kukatpally",
+      "Begumpet",
+      "Kondapur / Madhapur",
+      "Gachibowli",
+      "Shamshabad (airport)",
+      "Jubilee Hills"
+    ],
+    "temp_c_note": "Baseline risk_direct in the starter dataset does not include temp_c directly; dynamic scenario modeling introduces explicit sector temperature sensitivities."
+  }
+}

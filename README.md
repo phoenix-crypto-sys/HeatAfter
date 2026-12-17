@@ -1,75 +1,64 @@
-# HeatAfter
+# HeatAfter — Predicting the Chain Reaction of Extreme Heat
 
-**HeatAfter** is a collaborative Python analytics and decision-support platform for assessing post-heatwave impacts, neighborhood vulnerability, and targeted heat-mitigation recommendations.
+Modular Python REST backend for **HeatAfter** (Pilot City: **Hyderabad, Telangana, India**).
 
-## Project Structure
+Built with **FastAPI**, **Pydantic**, **SQLAlchemy** (SQLite for local dev, MySQL-ready for deployment), **Pandas/NumPy**, and **Pytest**.
 
-```text
-HeatAfter/
-├── app.py                     # Application entry point
-├── requirements.txt           # Python dependencies
-├── README.md                  # Project documentation
-├── .gitignore                 # Git ignore rules (Python + raw datasets)
-├── data/
-│   ├── raw/                   # Raw source datasets (ignored by Git)
-│   ├── processed/             # Cleaned/transformed datasets (ignored by Git)
-│   ├── sample/                # Lightweight sample datasets for local dev
-│   └── metadata/              # Data dictionaries and source schemas
-├── modules/
-│   ├── data_loader.py         # Dataset & metadata loading utilities
-│   ├── heat_analysis.py       # Heat exposure and anomaly analysis
-│   ├── impact_engine.py       # Multi-factor heat impact modeling
-│   ├── vulnerability.py       # Socio-economic & infrastructure vulnerability scoring
-│   └── recommendations.py     # Actionable mitigation & cooling recommendations
-├── components/
-│   ├── map_view.py            # Interactive geospatial map view
-│   ├── charts.py              # Analytical charts and trend visualizations
-│   └── dashboard.py           # Main dashboard layout and state coordination
-└── docs/
-    ├── DATA_SOURCES.md        # Dataset catalog and provenance documentation
-    └── ARCHITECTURE.md        # System architecture and module responsibilities
-```
+> **Dataset Notice:** The initial 14-zone Hyderabad dataset (`zones.json`, `zones.csv`) is a **synthetic/hybrid demonstration scenario input**, not verified ward-level air temperature measurements or satellite land surface temperatures.
+
+---
 
 ## Quickstart
 
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/phoenix-crypto-sys/HeatAfter.git
-cd HeatAfter
-```
-
-### 2. Create and activate a virtual environment
-
-```bash
+### 1. Create & activate virtual environment
+```powershell
 python -m venv .venv
-# Windows (PowerShell)
-.venv\Scripts\Activate.ps1
-# macOS / Linux
-source .venv/bin/activate
+.\.venv\Scripts\Activate.ps1
 ```
+*(macOS / Linux: `source .venv/bin/activate`)*
 
-### 3. Install dependencies
-
-```bash
+### 2. Install dependencies
+```powershell
 python -m pip install -r requirements.txt
 ```
 
-### 4. Run the application
-
-```bash
-python -m streamlit run app.py
+### 3. Configure environment (optional for local SQLite)
+```powershell
+Copy-Item .env.example .env
 ```
 
-## Data Policy
+### 4. Initialize & seed the database (all 14 Hyderabad zones)
+```powershell
+python -m backend.database.seed
+```
 
-- Do **not** commit large raw datasets (`data/raw/`) or intermediate processed outputs (`data/processed/`) to Git.
-- Use `data/sample/` for small, non-sensitive sample fixtures needed to run tests or demo the UI.
-- Document all external datasets, licenses, and refresh cadences in [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
+### 5. Run the FastAPI server
+```powershell
+python -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+```
+- Interactive Swagger docs: `http://127.0.0.1:8000/docs`
+- Health check: `http://127.0.0.1:8000/health`
+
+### 6. Run automated tests
+```powershell
+python -m pytest -v backend/tests
+```
+
+---
+
+## Documentation
+
+- [System Architecture](docs/ARCHITECTURE.md)
+- [API Documentation & Frontend Integration](docs/API_DOCUMENTATION.md)
+- [Formulas & Model Assumptions](docs/FORMULAS.md)
+- [Data Sources & Provenance](docs/DATA_SOURCES.md)
+- [Data Dictionary](docs/DATA_DICTIONARY.md)
+
+---
 
 ## Collaboration Workflow
 
 1. Sync `main`: `git checkout main && git pull origin main`
 2. Create a feature branch: `git checkout -b feat/<short-description>`
-3. Commit small, focused changes and push: `git push -u origin feat/<short-description>`
-4. Open a Pull Request targeting `main` for teammate review.
+3. Run `python -m pytest -v backend/tests` before committing.
+4. Commit and push your branch, then open a Pull Request into `main`.
