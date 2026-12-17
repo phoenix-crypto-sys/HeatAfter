@@ -52,13 +52,13 @@ source .venv/bin/activate
 ### 3. Install dependencies
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 ### 4. Run the application
 
 ```bash
-streamlit run app.py
+python -m streamlit run app.py
 ```
 
 ## Data Policy

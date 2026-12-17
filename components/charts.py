@@ -18,4 +18,4 @@ def render_charts(df: pd.DataFrame | None = None) -> None:
         return
 
     fig = px.histogram(df, x=numeric_cols[0], title=f"Distribution of {numeric_cols[0]}")
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")

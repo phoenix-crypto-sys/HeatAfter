@@ -236,3 +236,4 @@ data/processed/*
 *.shx
 .DS_Store
 Thumbs.db
+.vscode/
