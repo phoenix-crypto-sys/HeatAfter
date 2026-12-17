@@ -228,17 +228,6 @@ npm run build
 
 ---
 
-## Screenshots (Placeholders)
-
-*Screenshots will be added after capturing final demo visuals from the live deployment.*
-
-- **[Placeholder]** *Command Centre Overview & Top-Risk Zones* (`docs/screenshots/overview.png`)
-- **[Placeholder]** *Interactive 3D Hyderabad Heat Map (MapLibre GL JS + Deck.gl)* (`docs/screenshots/heatmap-3d.png`)
-- **[Placeholder]** *What-If Simulation & Baseline Comparison* (`docs/screenshots/simulations.png`)
-- **[Placeholder]** *Topological Cascade Intelligence & Uncertainty Bands* (`docs/screenshots/cascade-uncertainty.png`)
-
----
-
 ## Future Improvements & Known Limitations
 
 - **Empirical Calibration & Real Data Ingestion:** Integrate Landsat 8/9 LST, ERA5-Land, IMD weather station observations, GHMC ward boundaries, WorldPop population grids, and OpenStreetMap infrastructure layers (cataloged in [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md); not yet retrieved or validated).
