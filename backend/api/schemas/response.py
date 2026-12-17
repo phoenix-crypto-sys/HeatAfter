@@ -1,4 +1,4 @@
-"""Shared API response wrappers for health, lists, rankings, and metadata."""
+"""Shared API response wrappers for health, lists, rankings, metadata, and GeoJSON."""
 
 from typing import Any, Dict, List
 from pydantic import BaseModel
@@ -32,6 +32,7 @@ class ZoneListResponse(BaseModel):
     count: int
     data_status: str
     temperature_disclaimer: str
+    coordinate_disclaimer: str
     zones: List[ZoneOut]
 
 
@@ -39,7 +40,7 @@ class RiskRankingsResponse(BaseModel):
     """Ranked zones response with scenario metadata."""
 
     scenario_name: str
-    delta_temp_c: float
+    assumption_profile: str
     count: int
     high_risk_count: int
     multi_sector_alert_count: int
@@ -50,7 +51,7 @@ class RecommendationsResponse(BaseModel):
     """Priority recommendations response."""
 
     scenario_name: str
-    delta_temp_c: float
+    assumption_profile: str
     count: int
     recommendations: List[ZoneRecommendationOut]
 
@@ -66,8 +67,36 @@ class MetadataResponse(BaseModel):
     source_note: str
     temperature_concept: str
     temperature_disclaimer: str
+    coordinate_disclaimer: str
+    missing_exposure_policy: str
     units: Dict[str, str]
     sector_sensitivity_assumptions: Dict[str, Any]
     cascade_dependency_coefficients: Dict[str, Any]
+    uncertainty_profiles: Dict[str, Any]
     risk_weights: Dict[str, Any]
     quality_summary: Dict[str, Any]
+
+
+class GeoJSONGeometry(BaseModel):
+    """RFC 7946 Point geometry."""
+
+    type: str = "Point"
+    coordinates: List[float]
+
+
+class GeoJSONFeature(BaseModel):
+    """GeoJSON Feature for a Hyderabad zone locality anchor."""
+
+    type: str = "Feature"
+    id: str
+    geometry: GeoJSONGeometry
+    properties: Dict[str, Any]
+
+
+class GeoJSONFeatureCollectionResponse(BaseModel):
+    """Map-ready GeoJSON FeatureCollection plus cascade edges for Deck.gl / MapLibre."""
+
+    type: str = "FeatureCollection"
+    metadata: Dict[str, Any]
+    features: List[GeoJSONFeature]
+    cascade_connections: List[Dict[str, Any]]

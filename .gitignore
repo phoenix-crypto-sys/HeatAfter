@@ -225,6 +225,7 @@ __marimo__/
 # Project data & OS files (keep directory placeholders, ignore large raw/processed datasets)
 data/raw/*
 !data/raw/.gitkeep
+data/archive_v1/
 data/processed/*
 !data/processed/.gitkeep
 backend/data/processed/*

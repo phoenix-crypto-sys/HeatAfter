@@ -1,4 +1,4 @@
-"""Score-driven recommendation engine for Hyderabad urban heat preparedness."""
+"""Score-driven recommendation engine for HeatAfter scenario guidance."""
 
 from typing import Any, Dict, List, Optional
 
@@ -6,19 +6,32 @@ from backend.config import RiskWeightsConfig, settings
 
 
 SECTOR_ACTIONS = {
-    "power": (
-        "Prioritize power supply monitoring, feeder load balancing, and cooling-demand preparedness."
-    ),
-    "water": (
-        "Prioritize water storage reserves, pumping power continuity, and emergency water distribution planning."
-    ),
-    "transport": (
-        "Prioritize heat-exposed transport corridors, transit cooling shelters, and emergency route planning."
-    ),
-    "hospital": (
-        "Prioritize hospital heat-illness surge preparedness, triage readiness, and cooling/power continuity."
-    ),
+    "power": [
+        "Prioritize feeder monitoring during peak heat hours.",
+        "Prepare backup electricity for critical municipal and cooling services.",
+        "Monitor peak cooling and air-conditioning demand trajectories.",
+    ],
+    "water": [
+        "Prioritize pumping continuity and power backup at distribution stations.",
+        "Prepare emergency water distribution tankers for stressed neighborhoods.",
+        "Monitor storage reservoir levels and supply pressure.",
+    ],
+    "transport": [
+        "Identify heat-exposed road corridors and transit hubs.",
+        "Prioritize emergency route accessibility for ambulances and response vehicles.",
+        "Monitor public transport infrastructure and shaded waiting capacity.",
+    ],
+    "hospital": [
+        "Prepare heat-illness response and emergency triage capacity.",
+        "Prioritize hospital backup power and cooling continuity.",
+        "Monitor healthcare access risks linked to surrounding transport stress.",
+    ],
 }
+
+DISCLAIMER = (
+    "Conditional scenario guidance for preparedness planning only; not an official government "
+    "directive and does not guarantee prevention of infrastructure outages."
+)
 
 
 def build_zone_recommendation(
@@ -29,7 +42,7 @@ def build_zone_recommendation(
     cascade_summary: Dict[str, Any],
     cfg: Optional[RiskWeightsConfig] = None,
 ) -> Dict[str, Any]:
-    """Generate transparent, score-grounded preparedness recommendations for one zone."""
+    """Generate actionable, score-grounded recommendations for one zone."""
     weights = cfg or settings.risk_weights
     threshold = weights.sector_high_stress_threshold
 
@@ -43,59 +56,56 @@ def build_zone_recommendation(
     elevated = [(name, score) for name, score in ordered_sectors if score >= threshold]
 
     if not elevated:
-        # Still highlight the highest relative sector so every zone gets concrete guidance
         top_name, top_score = ordered_sectors[0]
-        main_sectors = [top_name]
-        reason = (
+        triggering = [f"{top_name}_stress={top_score:.2f} (highest relative sector)"]
+        explanation = (
             f"Overall risk is {risk_summary['risk_level']} ({risk_summary['risk_score']:.2f}); "
-            f"highest relative pressure is in {top_name} ({top_score:.2f})."
+            f"no sector exceeds the {threshold:.2f} alert threshold, with highest pressure in {top_name} ({top_score:.2f})."
         )
-        priority_action = (
-            f"Maintain routine heatwave monitoring and baseline readiness; watch {top_name} "
-            f"indicators as temperatures rise."
-        )
+        recommended_actions = [
+            f"Maintain routine monitoring and readiness focused on {top_name} indicators.",
+            SECTOR_ACTIONS[top_name][0],
+        ]
         sector_actions = [
             {
                 "sector": top_name,
                 "stress_score": round(top_score, 4),
-                "action": SECTOR_ACTIONS[top_name],
+                "actions": SECTOR_ACTIONS[top_name],
             }
         ]
     else:
-        main_sectors = [name for name, _ in elevated]
-        score_details = ", ".join(f"{name}={score:.2f}" for name, score in elevated)
-        cascade_note = ""
+        triggering = [f"{name}_stress={score:.2f} (>={threshold:.2f})" for name, score in elevated]
         if cascade_summary["effective_cascade_strength"] > 0:
-            cascade_note = (
-                f" Inter-sector cascade strength is {cascade_summary['effective_cascade_strength']:.2f}."
+            triggering.append(
+                f"cascade_strength={cascade_summary['effective_cascade_strength']:.2f}"
             )
-        reason = (
+        explanation = (
             f"{risk_summary['risk_level'].capitalize()} composite risk ({risk_summary['risk_score']:.2f}) "
-            f"with elevated stress (>={threshold:.2f}) in {score_details}.{cascade_note}"
+            f"triggered by elevated stress in {', '.join(f'{n} ({s:.2f})' for n, s in elevated)}."
         )
-        primary_sector = elevated[0][0]
-        priority_action = (
-            f"{SECTOR_ACTIONS[primary_sector]} "
-            "Note: preparedness actions support response capacity and do not guarantee prevention of outages."
-        )
+        recommended_actions = []
+        for name, _ in elevated:
+            recommended_actions.append(SECTOR_ACTIONS[name][0])
+            recommended_actions.append(SECTOR_ACTIONS[name][1])
         sector_actions = [
             {
                 "sector": name,
                 "stress_score": round(score, 4),
-                "action": SECTOR_ACTIONS[name],
+                "actions": SECTOR_ACTIONS[name],
             }
             for name, score in elevated
         ]
 
     return {
+        "zone": zone_name,
         "zone_slug": zone_slug,
-        "zone_name": zone_name,
-        "risk_level": risk_summary["risk_level"],
+        "priority": risk_summary["risk_level"],
         "risk_score": risk_summary["risk_score"],
-        "main_contributing_sectors": main_sectors,
-        "reason": reason,
-        "priority_action": priority_action,
+        "triggering_risk_factors": triggering,
+        "explanation": explanation,
+        "recommended_actions": recommended_actions,
         "sector_actions": sector_actions,
+        "disclaimer": DISCLAIMER,
     }
 
 
@@ -103,7 +113,7 @@ def generate_recommendations_for_zones(
     evaluated_items: List[Dict[str, Any]],
     cfg: Optional[RiskWeightsConfig] = None,
 ) -> List[Dict[str, Any]]:
-    """Generate sorted recommendations matching ranked zone outputs."""
+    """Generate priority recommendations matching ranked zone outputs."""
     return [
         build_zone_recommendation(
             zone_name=item["zone"],

@@ -1,4 +1,4 @@
-"""Database repository, initialization, and canonical seeding logic."""
+"""Database repository, initialization, and canonical v2 seeding logic."""
 
 from datetime import datetime, timezone
 import json
@@ -25,7 +25,7 @@ def init_db(target_engine=None) -> None:
 
 
 def seed_initial_data(db: Session, write_report: bool = True) -> Dict[str, Any]:
-    """Validate canonical starter dataset and seed database idempotently."""
+    """Validate canonical v2 starter dataset and seed database idempotently."""
     validated_zones, quality_report = audit_canonical_dataset(write_report=write_report)
     now = datetime.now(timezone.utc)
 
@@ -66,6 +66,8 @@ def seed_initial_data(db: Session, write_report: bool = True) -> Dict[str, Any]:
                     rank=row["rank"],
                     name=row["zone"],
                     temp_c=row["temp_c"],
+                    lat=row["lat"],
+                    lng=row["lng"],
                     power_stress=row["power_stress"],
                     water_stress=row["water_stress"],
                     transport_stress=row["transport_stress"],
@@ -107,11 +109,24 @@ def get_zone_by_identifier(db: Session, identifier: str) -> Optional[Zone]:
     if by_slug is not None:
         return by_slug
 
-    all_zones = list_zones(db)
-    for zone in all_zones:
+    for zone in list_zones(db):
         if zone.name.lower() == cleaned.lower():
             return zone
     return None
+
+
+def get_zones_by_identifiers(db: Session, identifiers: List[str]) -> List[Zone]:
+    """Resolve a list of zone identifiers cleanly, preserving unique zones."""
+    resolved: List[Zone] = []
+    seen = set()
+    for ident in identifiers:
+        zone = get_zone_by_identifier(db, ident)
+        if zone is None:
+            raise LookupError(f"Zone '{ident}' was not found.")
+        if zone.zone_slug not in seen:
+            seen.add(zone.zone_slug)
+            resolved.append(zone)
+    return resolved
 
 
 def get_latest_metadata(db: Session) -> Optional[DatasetMetadata]:
@@ -124,8 +139,13 @@ def get_latest_metadata(db: Session) -> Optional[DatasetMetadata]:
 def save_simulation_run(
     db: Session,
     scenario_name: str,
-    delta_temp_c: float,
-    target_zone_slug: Optional[str],
+    assumption_profile: str,
+    target_temp_c: Optional[float],
+    delta_temp_c: Optional[float],
+    grid_capacity_reduction_pct: float,
+    water_disruption_input: float,
+    transport_disruption_input: float,
+    target_zone_slugs: Optional[List[str]],
     config_snapshot: Dict[str, Any],
     simulated_items: List[Dict[str, Any]],
     recommendation_items: List[Dict[str, Any]],
@@ -133,8 +153,13 @@ def save_simulation_run(
     """Persist a simulation run, its zone results, and its recommendations."""
     run = SimulationRun(
         scenario_name=scenario_name,
+        assumption_profile=assumption_profile,
+        target_temp_c=target_temp_c,
         delta_temp_c=delta_temp_c,
-        target_zone_slug=target_zone_slug,
+        grid_capacity_reduction_pct=grid_capacity_reduction_pct,
+        water_disruption_input=water_disruption_input,
+        transport_disruption_input=transport_disruption_input,
+        target_zones_json=json.dumps(target_zone_slugs) if target_zone_slugs else None,
         config_snapshot_json=json.dumps(config_snapshot),
     )
     db.add(run)
@@ -155,11 +180,13 @@ def save_simulation_run(
                 cascade_contribution=item["risk"]["cascade_contribution"],
                 risk_score=item["risk"]["risk_score"],
                 scenario_rank=item["risk"]["scenario_rank"],
+                rank_change=item["risk"]["rank_change"],
                 risk_level=item["risk"]["risk_level"],
                 explanation_json=json.dumps(
                     {
-                        "cascade_edges": item["cascade"]["dependency_impacts"],
-                        "why_ranked_high": item["risk"]["why_ranked_high"],
+                        "dependency_chain_explanation": item["cascade"]["dependency_chain_explanation"],
+                        "incoming_dependency_effects": item["cascade"]["incoming_dependency_effects"],
+                        "why_ranked": item["risk"]["why_ranked"],
                     }
                 ),
             )
@@ -170,11 +197,11 @@ def save_simulation_run(
             RecommendationRecord(
                 run_id=run.id,
                 zone_slug=rec["zone_slug"],
-                zone_name=rec["zone_name"],
-                risk_level=rec["risk_level"],
-                main_sectors_json=json.dumps(rec["main_contributing_sectors"]),
-                reason=rec["reason"],
-                priority_action=rec["priority_action"],
+                zone_name=rec["zone"],
+                priority=rec["priority"],
+                triggering_factors_json=json.dumps(rec["triggering_risk_factors"]),
+                explanation=rec["explanation"],
+                recommended_actions_json=json.dumps(rec["recommended_actions"]),
             )
         )
 
@@ -184,7 +211,7 @@ def save_simulation_run(
 
 
 def init_and_seed() -> Dict[str, Any]:
-    """Convenience helper to initialize schema and seed canonical data."""
+    """Convenience helper to initialize schema and seed canonical v2 data."""
     init_db()
     with SessionLocal() as db:
         return seed_initial_data(db)

@@ -29,7 +29,7 @@ class DatasetMetadata(Base):
 
 
 class Zone(Base):
-    """Canonical zone record with baseline synthetic/hybrid scenario inputs and provenance."""
+    """Canonical zone record with v2 locality anchor coordinates and provenance."""
 
     __tablename__ = "zones"
 
@@ -38,6 +38,8 @@ class Zone(Base):
     rank: Mapped[int] = mapped_column(Integer, nullable=False, unique=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
     temp_c: Mapped[float] = mapped_column(Float, nullable=False)
+    lat: Mapped[float] = mapped_column(Float, nullable=False)
+    lng: Mapped[float] = mapped_column(Float, nullable=False)
     power_stress: Mapped[float] = mapped_column(Float, nullable=False)
     water_stress: Mapped[float] = mapped_column(Float, nullable=False)
     transport_stress: Mapped[float] = mapped_column(Float, nullable=False)
@@ -53,14 +55,19 @@ class Zone(Base):
 
 
 class SimulationRun(Base):
-    """Stores scenario simulation parameters and configuration snapshot."""
+    """Stores what-if scenario inputs, assumption profile, and configuration snapshot."""
 
     __tablename__ = "simulation_runs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    scenario_name: Mapped[str] = mapped_column(String(120), nullable=False)
-    delta_temp_c: Mapped[float] = mapped_column(Float, nullable=False)
-    target_zone_slug: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    scenario_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    assumption_profile: Mapped[str] = mapped_column(String(32), nullable=False, default="CENTRAL")
+    target_temp_c: Mapped[float | None] = mapped_column(Float, nullable=True)
+    delta_temp_c: Mapped[float | None] = mapped_column(Float, nullable=True)
+    grid_capacity_reduction_pct: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    water_disruption_input: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    transport_disruption_input: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    target_zones_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     config_snapshot_json: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
@@ -90,6 +97,7 @@ class SimulationResult(Base):
     cascade_contribution: Mapped[float] = mapped_column(Float, nullable=False)
     risk_score: Mapped[float] = mapped_column(Float, nullable=False)
     scenario_rank: Mapped[int] = mapped_column(Integer, nullable=False)
+    rank_change: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     risk_level: Mapped[str] = mapped_column(String(32), nullable=False)
     explanation_json: Mapped[str] = mapped_column(Text, nullable=False)
 
@@ -105,10 +113,10 @@ class RecommendationRecord(Base):
     run_id: Mapped[int] = mapped_column(ForeignKey("simulation_runs.id"), nullable=False, index=True)
     zone_slug: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
     zone_name: Mapped[str] = mapped_column(String(120), nullable=False)
-    risk_level: Mapped[str] = mapped_column(String(32), nullable=False)
-    main_sectors_json: Mapped[str] = mapped_column(Text, nullable=False)
-    reason: Mapped[str] = mapped_column(Text, nullable=False)
-    priority_action: Mapped[str] = mapped_column(Text, nullable=False)
+    priority: Mapped[str] = mapped_column(String(32), nullable=False)
+    triggering_factors_json: Mapped[str] = mapped_column(Text, nullable=False)
+    explanation: Mapped[str] = mapped_column(Text, nullable=False)
+    recommended_actions_json: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
     run: Mapped["SimulationRun"] = relationship(back_populates="recommendations")

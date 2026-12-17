@@ -1,4 +1,4 @@
-"""Strict validation, JSON/CSV parity checking, and data-quality reporting."""
+"""Strict validation, JSON/CSV parity checking, coordinate checks, and data-quality audit."""
 
 from datetime import datetime, timezone
 import json
@@ -21,6 +21,8 @@ REQUIRED_FIELDS = (
     "cascade_strength",
     "risk_direct",
     "risk_score",
+    "lat",
+    "lng",
 )
 
 BOUNDED_STRESS_FIELDS = (
@@ -53,12 +55,14 @@ def validate_zone_records(
     min_temp_c: float | None = None,
     max_temp_c: float | None = None,
 ) -> List[Dict[str, Any]]:
-    """Validate required fields, types, bounds, duplicates, and ranks for zone records."""
+    """Validate required fields, types, bounds, coordinates, duplicates, and ranks."""
     if not records:
         raise DataValidationError("Dataset is empty; at least one zone record is required.")
 
     t_min = settings.provenance.min_temp_c if min_temp_c is None else min_temp_c
     t_max = settings.provenance.max_temp_c if max_temp_c is None else max_temp_c
+    lat_min, lat_max = settings.provenance.hyderabad_lat_bounds
+    lng_min, lng_max = settings.provenance.hyderabad_lng_bounds
 
     seen_zones = set()
     seen_slugs = set()
@@ -104,11 +108,25 @@ def validate_zone_records(
                 f"temp_c={temp_c} for zone '{zone_name}' outside sanity bounds [{t_min}, {t_max}]"
             )
 
+        if not _is_finite_number(row["lat"]) or not _is_finite_number(row["lng"]):
+            raise DataValidationError(f"Non-numeric lat/lng coordinates for zone '{zone_name}'")
+        lat = float(row["lat"])
+        lng = float(row["lng"])
+        if not (-90.0 <= lat <= 90.0) or not (-180.0 <= lng <= 180.0):
+            raise DataValidationError(f"Invalid WGS84 coordinates ({lat}, {lng}) for zone '{zone_name}'")
+        if not (lat_min <= lat <= lat_max) or not (lng_min <= lng <= lng_max):
+            raise DataValidationError(
+                f"Coordinates ({lat}, {lng}) for zone '{zone_name}' outside Hyderabad bounding box "
+                f"lat=[{lat_min}, {lat_max}], lng=[{lng_min}, {lng_max}]"
+            )
+
         cleaned: Dict[str, Any] = {
             "zone_slug": slug,
             "rank": rank_val,
             "zone": zone_name,
             "temp_c": temp_c,
+            "lat": lat,
+            "lng": lng,
         }
 
         for field in BOUNDED_STRESS_FIELDS:
@@ -168,7 +186,7 @@ def audit_canonical_dataset(
     csv_path: Optional[Path] = None,
     write_report: bool = True,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-    """Load, validate, audit formulas, and build a data quality report for the canonical dataset."""
+    """Load, validate, audit formulas and coordinates, and build a data quality report."""
     j_path = json_path or (RAW_DATA_DIR / "zones.json")
     c_path = csv_path or (RAW_DATA_DIR / "zones.csv")
 
@@ -176,7 +194,6 @@ def audit_canonical_dataset(
     csv_rows = load_zones_csv_rows(c_path)
 
     validated = validate_zone_records(json_records)
-    # Also validate CSV rows independently after parsing
     validate_zone_records(csv_rows)
 
     parity_issues = check_json_csv_consistency(json_records, csv_rows)
@@ -233,22 +250,34 @@ def audit_canonical_dataset(
         "confidence": settings.provenance.confidence,
         "source_note": settings.provenance.source_note,
         "temperature_disclaimer": settings.provenance.temperature_disclaimer,
+        "coordinate_disclaimer": settings.provenance.coordinate_disclaimer,
+        "documentation_corrections": [
+            "Upstream raw README.md describes the dataset as 'Verified 14-zone dataset'; "
+            "HeatAfter documentation corrects this to 'Synthetic/Hybrid Hyderabad Demonstration Dataset'."
+        ],
         "record_count": len(validated),
         "json_csv_parity": "exact_match" if not parity_issues else "mismatch",
         "parity_issues": parity_issues,
+        "coordinate_summary": {
+            "lat_min": min(r["lat"] for r in validated),
+            "lat_max": max(r["lat"] for r in validated),
+            "lng_min": min(r["lng"] for r in validated),
+            "lng_max": max(r["lng"] for r in validated),
+            "geometry_type": "locality_anchor_point_only",
+        },
         "formula_observations": {
             "risk_direct_formula": "(power_stress + water_stress + transport_stress + hospital_stress) / 4",
             "risk_score_formula": "risk_direct + (0.1 * cascade_strength)",
             "rounding_convention": (
                 "Starter values match full-precision calculation followed by round-half-up to 2 decimals "
-                "(notably Charminar / Old City and LB Nagar at 0.625 -> 0.63; Uppal unrounded 0.6335 -> 0.63)."
+                "(Charminar / Old City and LB Nagar at 0.625 -> 0.63; Uppal unrounded 0.6335 -> 0.63)."
             ),
             "notable_rounding_differences": rounding_notes,
             "tied_risk_scores": ties,
             "zones_with_zero_baseline_cascade": zero_cascade_zones,
             "temp_c_note": (
                 "Baseline risk_direct in the starter dataset does not include temp_c directly; "
-                "dynamic scenario modeling introduces explicit sector temperature sensitivities."
+                "dynamic what-if scenario modeling introduces explicit sector temperature sensitivities."
             ),
         },
     }

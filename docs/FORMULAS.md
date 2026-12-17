@@ -1,94 +1,77 @@
-# HeatAfter Formulas & Model Assumptions
+# HeatAfter Formulas & Model Assumptions (v2)
 
-> **Transparency Note:** All scenario coefficients below are **uncalibrated prototype scenario parameters** centralized in [backend/config.py](file:///d:/HeatAfter/backend/config.py). They are designed for explainable sensitivity exploration, not calibrated physical outage prediction.
+> **Transparency & Provenance:** All model parameters live in [backend/config.py](file:///d:/HeatAfter/backend/config.py). Every sensitivity and dependency coefficient is an **uncalibrated scenario assumption**, not an empirical outage forecast.
 
 ---
 
-## 1. Baseline Canonical Formulas (Preserved at `ΔT = 0°C`)
-
-From `backend/data/raw/README.md`:
+## 1. Baseline Canonical Formulas (Preserved at Baseline)
 
 $$\text{risk\_direct} = \frac{\text{power\_stress} + \text{water\_stress} + \text{transport\_stress} + \text{hospital\_stress}}{4}$$
 
 $$\text{risk\_score} = \text{risk\_direct} + 0.1 \times \text{cascade\_strength}$$
 
-At `delta_temp_c = 0.0` with default equal weights (`0.25` each) and `cascade_weight = 0.10`, the simulation engine reproduces the canonical baseline scores without altering any source values.
+---
+
+## 2. What-If Scenario Inputs (`heat_engine.py` & `impact_engine.py`)
+
+### Temperature
+- If `target_temp_c` is provided (`43°C`, `45°C`, `47°C`, or custom): $T_{\text{eff}} = T_{\text{target}}$ and $\Delta T = T_{\text{target}} - T_{\text{base}}$.
+- If `delta_temp_c` is provided: $T_{\text{eff}} = T_{\text{base}} + \Delta T$.
+
+### Direct Sector Stress (Bounded smoothly to `[0, 1]`)
+For positive raw stress response $r > 0$, remaining headroom $(1 - S_{\text{base}})$ prevents abrupt threshold cliffs or values $>1$:
+
+$$\Delta S = \min\big(1 - S_{\text{base}},\; r \cdot (1 - S_{\text{base}})\big)$$
+
+1. **Electricity (`power`)**:
+   - Heat surge: $r_{\text{heat}} = \Delta T \cdot 0.048 \cdot m_{\text{heat}} \cdot (0.6 + 0.4 \cdot S_{\text{power,base}})$
+   - Grid capacity reduction shock (`grid_capacity_reduction_pct` $g \in [0, 100]$):
+     $r_{\text{grid}} = (g / 100) \cdot 0.65 \cdot m_{\text{grid}}$
+2. **Water (`water`)**:
+   - Heat demand: $r_{\text{heat}} = \Delta T \cdot 0.032 \cdot m_{\text{heat}} \cdot (0.5 + 0.5 \cdot S_{\text{water,base}})$
+   - Exogenous water disruption shock: `water_disruption_input` $\in [0, 1]$
+3. **Transportation (`transport`)**:
+   - Heat exposure + smooth high-heat ramp above $40^\circ\text{C}$ ($\phi(T, T_0) = \max(0, T - T_0)^{1.2}$):
+     $r_{\text{heat}} = \Delta T \cdot 0.036 \cdot m_{\text{heat}} \cdot (0.5 + 0.5 \cdot S_{\text{trans,base}}) + 0.004 \cdot m_{\text{heat}} \cdot (\phi(T_{\text{eff}}, 40) - \phi(T_{\text{base}}, 40))$
+   - Exogenous transport disruption shock: `transport_disruption_input` $\in [0, 1]$
+4. **Healthcare (`hospital`)**:
+   - Direct heat-illness demand + smooth ramp above $41^\circ\text{C}$:
+     $r_{\text{heat}} = \Delta T \cdot 0.038 \cdot m_{\text{heat}} \cdot (0.5 + 0.5 \cdot S_{\text{hosp,base}}) + 0.005 \cdot m_{\text{heat}} \cdot (\phi(T_{\text{eff}}, 41) - \phi(T_{\text{base}}, 41))$
 
 ---
 
-## 2. Hypothetical Heat Scenario (`heat_engine.py`)
+## 3. Topological Cascade DAG (`cascade_engine.py`)
 
-$$T_{\text{eff}} = T_{\text{base}} + \Delta T$$
+To avoid circular feedback loops and double-counting, indirect impacts propagate in strict topological order:
 
-- Supported presets: `baseline` (`0°C`), `+1C` (`+1°C`), `+2C` (`+2°C`), `+3C` (`+3°C`), or any custom `delta_temp_c` within `[-5.0, +10.0]` °C.
-- `T_base` and `T_eff` represent **hypothetical scenario reference temperatures**, kept conceptually distinct from IMD air temperature, satellite LST, and Urban Heat Island (UHI) intensity.
+1. `power -> water` ($c = 0.35 \cdot m_{\text{cascade}}$): Power strain pressures water pumping & distribution.
+2. `power -> transport` ($c = 0.20 \cdot m_{\text{cascade}}$): Power strain disrupts signals and powered transit.
+3. `power -> hospital` ($c = 0.25 \cdot m_{\text{cascade}}$): Power strain impacts hospital cooling & backup power.
+4. `water -> hospital` ($c = 0.30 \cdot m_{\text{cascade}}$): Total water strain impacts hospital sanitation & cooling water.
+5. `transport -> hospital` ($c = 0.20 \cdot m_{\text{cascade}}$): Total transport strain restricts emergency access & ambulance mobility.
 
----
-
-## 3. Direct Sector Drivers (`impact_engine.py`)
-
-Each sector computes its own smooth direct change $\Delta S_{\text{direct}}$ bounded within `[0, 1]` using remaining headroom $(1 - S_{\text{base}})$ for positive perturbations:
-
-$$\Delta S_{\text{direct}} = \min\!\Big(1 - S_{\text{base}},\; \big[\Delta T \cdot \alpha_s \cdot (f_{\text{load}} + f_{\text{amp}} \cdot S_{\text{base}}) + R_s\big] \cdot (1 - S_{\text{base}})\Big)$$
-
-For negative (cooling) perturbations, $\Delta S_{\text{direct}} = \max(-S_{\text{base}}, \text{raw} \cdot S_{\text{base}})$.
-
-| Sector | Driver Rationale | $\alpha_s$ (`/°C`) | $(f_{\text{load}}, f_{\text{amp}})$ | High-Heat Smooth Ramp $R_s$ |
-| :--- | :--- | :---: | :---: | :--- |
-| **Electricity** (`power`) | Cooling & air-conditioning surge | `0.048` | `(0.60, 0.40)` | None |
-| **Water** (`water`) | Direct heat demand & evaporation (pumping modeled in cascade) | `0.032` | `(0.50, 0.50)` | None |
-| **Transportation** (`transport`) | Road/transit thermal exposure | `0.036` | `(0.50, 0.50)` | $0.004 \cdot \big(\phi(T_{\text{eff}}, 40) - \phi(T_{\text{base}}, 40)\big)$ |
-| **Healthcare** (`hospital`) | Heat-illness admissions & exposure | `0.038` | `(0.50, 0.50)` | $0.005 \cdot \big(\phi(T_{\text{eff}}, 41) - \phi(T_{\text{base}}, 41)\big)$ |
-
-Where $\phi(T, T_0) = \max(0, T - T_0)^{1.2}$ is a continuous, threshold-jump-free excess function.
-
----
-
-## 4. Directed Acyclic Cascade Engine (`cascade_engine.py`)
-
-To **prevent cyclic double counting**, indirect effects propagate strictly in a 1-pass Directed Acyclic Graph (DAG):
-
-1. `power -> water` (`coeff = 0.35`): Additional power stress pressures water pumping/distribution.
-2. `power -> transport` (`coeff = 0.20`): Additional power stress pressures traffic signals and powered transit.
-3. `power -> hospital` (`coeff = 0.25`): Power strain affects hospital cooling and backup load.
-4. `water -> hospital` (`coeff = 0.30`): Combined water strain (`direct + power_to_water`) affects sanitation and cooling towers.
-5. `transport -> hospital` (`coeff = 0.20`): Combined transport strain (`direct + power_to_transport`) slows emergency access.
-
-Each edge uses smooth headroom attenuation:
-
-$$\Delta S_{u \to v} = \min\big(1 - S_v^{\text{cur}},\; \Delta S_u \cdot c_{u \to v} \cdot (1 - S_v^{\text{cur}})\big)$$
-
-Final sector stress:
-
-$$S_v^{\text{final}} = \text{clamp}_{[0,1]}\big(S_v^{\text{direct}} + \Delta S_v^{\text{indirect}}\big)$$
-
-Effective cascade strength combines baseline cascade strength with scaled cumulative indirect impacts:
+Effective cascade strength:
 
 $$C_{\text{eff}} = \text{clamp}_{[0,1]}\Big(C_{\text{base}} + 2.5 \sum_{v} \Delta S_v^{\text{indirect}}\Big)$$
 
 ---
 
-## 5. Composite Risk & Ranking (`vulnerability_engine.py`)
+## 4. Scenario Uncertainty Bands (`uncertainty_engine.py`)
 
-Given configurable sector weights normalized to sum to 1 ($w_p, w_w, w_t, w_h$, default `0.25` each) and cascade weight $w_c$ (default `0.10`):
+> **Labeling note:** These are **deterministic assumption sensitivity bands**, **not** statistical confidence intervals.
 
-$$\text{risk\_direct} = w_p S_{\text{power}}^{\text{final}} + w_w S_{\text{water}}^{\text{final}} + w_t S_{\text{transport}}^{\text{final}} + w_h S_{\text{hospital}}^{\text{final}}$$
-
-$$\text{cascade\_contribution} = w_c \cdot C_{\text{eff}}$$
-
-$$\text{risk\_score} = \text{clamp}_{[0,1]}\big(\text{risk\_direct} + \text{cascade\_contribution}\big)$$
-
-### Risk Bands & Multi-Sector Flag
-- `critical`: `risk_score >= 0.70`
-- `high`: `0.60 <= risk_score < 0.70`
-- `moderate`: `0.45 <= risk_score < 0.60`
-- `low`: `risk_score < 0.45`
-- `multi_sector_alert = true` whenever 2 or more sectors have `final_stress >= 0.60`.
+| Profile | $m_{\text{heat}}$ | $m_{\text{grid}}$ | $m_{\text{cascade}}$ | Interpretation |
+| :--- | :---: | :---: | :---: | :--- |
+| **LOW** | `0.70` | `0.75` | `0.65` | Lower heat sensitivity & weaker cascade coupling |
+| **CENTRAL** | `1.00` | `1.00` | `1.00` | Default documented model assumptions |
+| **HIGH** | `1.35` | `1.25` | `1.35` | Higher heat sensitivity & stronger cascade coupling |
 
 ---
 
-## 6. Model Limitations
+## 5. Composite Risk & Ranking (`vulnerability_engine.py`)
 
-1. **No empirical calibration:** Coefficients (`0.048`, `0.35`, etc.) are transparent scenario defaults awaiting calibration against real GHMC/TSGENCO/HMWSSB/hospital records.
-2. **No spatial adjacency spillover yet:** Zones currently cascade internally across sectors; cross-zone grid/feeder topology is not included in the 14-zone starter dataset.
-3. **Preparedness disclaimer:** Recommendations prioritize monitoring and response readiness and do not guarantee prevention of outages or heat-related events.
+$$\text{risk\_direct} = \sum_{s} w_s \cdot S_s^{\text{final}}, \quad \text{cascade\_contribution} = w_c \cdot C_{\text{eff}}, \quad \text{risk\_score} = \text{clamp}_{[0,1]}(\text{risk\_direct} + \text{cascade\_contribution})$$
+
+- Risk bands: `critical` ($\ge 0.70$), `high` ($\ge 0.60$), `moderate` ($\ge 0.45$), `low` ($< 0.45$).
+- `rank_change = baseline_rank - scenario_rank`.
+- Unobserved population exposure and hospital capacity indicators are flagged `"unobserved_not_treated_as_zero"`.

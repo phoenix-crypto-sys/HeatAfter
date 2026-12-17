@@ -1,4 +1,4 @@
-"""Pydantic schemas for Zone resources and risk breakdowns."""
+"""Pydantic schemas for Zone resources, risk breakdowns, and recommendations."""
 
 from datetime import datetime
 from typing import Dict, List
@@ -6,12 +6,14 @@ from pydantic import BaseModel, Field
 
 
 class ZoneOut(BaseModel):
-    """Canonical zone baseline record with provenance metadata."""
+    """Canonical v2 zone baseline record with locality anchor coordinates and provenance."""
 
     zone_slug: str
     rank: int
     name: str
     temp_c: float
+    lat: float
+    lng: float
     power_stress: float = Field(ge=0.0, le=1.0)
     water_stress: float = Field(ge=0.0, le=1.0)
     transport_stress: float = Field(ge=0.0, le=1.0)
@@ -27,40 +29,45 @@ class ZoneOut(BaseModel):
 
 
 class RiskBreakdownOut(BaseModel):
-    """Decomposed risk calculation and ranking explanation for a single zone."""
+    """Decomposed risk calculation, rank shift, and vulnerability gap status."""
 
     zone: str
     zone_slug: str
     baseline_rank: int
     scenario_rank: int
+    rank_change: int
     risk_direct: float
     cascade_contribution: float
     risk_score: float
     risk_level: str
+    color_rgb: List[int]
     high_risk_flag: bool
     multi_sector_alert: bool
     stressed_sectors: List[str]
-    top_contributing_sectors: List[str]
-    why_ranked_high: str
+    main_contributing_sectors: List[str]
+    why_ranked: str
+    population_exposure_status: str
+    healthcare_capacity_status: str
     weights_applied: Dict[str, float]
 
 
 class SectorActionOut(BaseModel):
-    """Sector-specific preparedness recommendation."""
+    """Sector-specific preparedness actions."""
 
     sector: str
     stress_score: float
-    action: str
+    actions: List[str]
 
 
 class ZoneRecommendationOut(BaseModel):
     """Zone-level priority recommendation tied to simulated stress scores."""
 
+    zone: str
     zone_slug: str
-    zone_name: str
-    risk_level: str
+    priority: str
     risk_score: float
-    main_contributing_sectors: List[str]
-    reason: str
-    priority_action: str
+    triggering_risk_factors: List[str]
+    explanation: str
+    recommended_actions: List[str]
     sector_actions: List[SectorActionOut]
+    disclaimer: str

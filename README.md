@@ -1,48 +1,34 @@
 # HeatAfter — Predicting the Chain Reaction of Extreme Heat
 
-Modular Python REST backend for **HeatAfter** (Pilot City: **Hyderabad, Telangana, India**).
+Modular Python REST backend for **HeatAfter** (Pilot City: **Hyderabad, Telangana, India**; Problem Statement `8.3`).
 
-Built with **FastAPI**, **Pydantic**, **SQLAlchemy** (SQLite for local dev, MySQL-ready for deployment), **Pandas/NumPy**, and **Pytest**.
+> **Dataset Notice:** The canonical starter dataset (`heatafter-data-v2.zip`, `2.0.0-starter-hybrid`) is a **Synthetic/Hybrid Hyderabad Demonstration Dataset** containing locality anchor coordinates (`lat`, `lng`), **not** verified ward-level air temperature measurements, satellite LST, or surveyed polygon boundaries.
 
-> **Dataset Notice:** The initial 14-zone Hyderabad dataset (`zones.json`, `zones.csv`) is a **synthetic/hybrid demonstration scenario input**, not verified ward-level air temperature measurements or satellite land surface temperatures.
+---
+
+## Key Capabilities
+
+- **Cascading Failure Intelligence:** Separate direct heat/disruption impacts and topological DAG propagation (`Heat -> Electricity -> Water -> Healthcare`, `Transport -> Healthcare`).
+- **What-If Scenario Engine:** Baseline, `43°C`, `45°C`, `47°C`, or custom temperature; `0%`, `10%`, `20%`, `30%`, or custom grid capacity reduction; water & transport disruptions; single-zone or all-14-zone runs.
+- **Assumption Sensitivity / Uncertainty Bands:** Runs scenarios across `LOW`, `CENTRAL`, and `HIGH` profiles (`POST /simulate/uncertainty`) to reveal risk ranges and rank stability.
+- **Map-Ready GeoJSON:** `GET /map/geojson` exports RFC 7946 `Point` features (`[lng, lat]`) with `heat_intensity`, `extrusion_height_m`, `color_rgb`, and `cascade_connections` for **MapLibre GL JS + Deck.gl**.
 
 ---
 
 ## Quickstart
 
-### 1. Create & activate virtual environment
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-```
-*(macOS / Linux: `source .venv/bin/activate`)*
-
-### 2. Install dependencies
-```powershell
 python -m pip install -r requirements.txt
-```
-
-### 3. Configure environment (optional for local SQLite)
-```powershell
 Copy-Item .env.example .env
-```
-
-### 4. Initialize & seed the database (all 14 Hyderabad zones)
-```powershell
 python -m backend.database.seed
-```
-
-### 5. Run the FastAPI server
-```powershell
 python -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
-- Interactive Swagger docs: `http://127.0.0.1:8000/docs`
-- Health check: `http://127.0.0.1:8000/health`
 
-### 6. Run automated tests
-```powershell
-python -m pytest -v backend/tests
-```
+- Swagger UI: `http://127.0.0.1:8000/docs`
+- GeoJSON endpoint: `http://127.0.0.1:8000/map/geojson`
+- Run tests: `python -m pytest -v backend/tests`
 
 ---
 
@@ -53,12 +39,3 @@ python -m pytest -v backend/tests
 - [Formulas & Model Assumptions](docs/FORMULAS.md)
 - [Data Sources & Provenance](docs/DATA_SOURCES.md)
 - [Data Dictionary](docs/DATA_DICTIONARY.md)
-
----
-
-## Collaboration Workflow
-
-1. Sync `main`: `git checkout main && git pull origin main`
-2. Create a feature branch: `git checkout -b feat/<short-description>`
-3. Run `python -m pytest -v backend/tests` before committing.
-4. Commit and push your branch, then open a Pull Request into `main`.

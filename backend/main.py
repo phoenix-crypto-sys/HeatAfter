@@ -1,23 +1,30 @@
-"""FastAPI application entry point for the HeatAfter backend."""
+"""FastAPI application entry point for the HeatAfter v2 backend."""
 
 from contextlib import asynccontextmanager
 import json
+from typing import Optional
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from backend.api.routes import recommendations, risk, simulation, zones
-from backend.api.schemas.response import HealthResponse, MetadataResponse, RootInfoResponse
-from backend.config import settings
+from backend.api.schemas.response import (
+    GeoJSONFeatureCollectionResponse,
+    HealthResponse,
+    MetadataResponse,
+    RootInfoResponse,
+)
+from backend.config import AssumptionProfileName, settings
+from backend.core.simulation_service import build_geojson_feature_collection, run_simulation
 from backend.database.connection import SessionLocal, get_db
 from backend.database.repository import get_latest_metadata, init_db, list_zones, seed_initial_data
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize database schema and ensure canonical starter zones are seeded on startup."""
+    """Initialize database schema and ensure canonical v2 starter zones are seeded on startup."""
     init_db()
     with SessionLocal() as db:
         seed_initial_data(db, write_report=True)
@@ -29,13 +36,13 @@ app = FastAPI(
     version=settings.app_version,
     description=(
         "Modular backend API for HeatAfter — Predicting the Chain Reaction of Extreme Heat "
-        "(Hyderabad, Telangana, India pilot)."
+        "(Hyderabad, Telangana, India pilot; synthetic/hybrid demonstration v2)."
     ),
     lifespan=lifespan,
 )
 
-# Configurable CORS for frontend development.
-# Do NOT set CORS_ORIGINS='*' in production when cookies/credentials or restricted access are used.
+# Configurable CORS for frontend development (MapLibre GL JS + Deck.gl / React / Next.js).
+# Do NOT set CORS_ORIGINS='*' in production when credentials or restricted access are required.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
@@ -65,8 +72,10 @@ def root() -> RootInfoResponse:
             "zone_detail": "/zones/{zone_id}",
             "risk_rankings": "/risk/rankings",
             "simulate": "/simulate",
+            "simulate_uncertainty": "/simulate/uncertainty",
             "recommendations": "/recommendations",
             "metadata": "/metadata",
+            "map_geojson": "/map/geojson",
         },
     )
 
@@ -98,9 +107,56 @@ def metadata(db: Session = Depends(get_db)) -> MetadataResponse:
         source_note=settings.provenance.source_note,
         temperature_concept=settings.provenance.temperature_concept,
         temperature_disclaimer=settings.provenance.temperature_disclaimer,
+        coordinate_disclaimer=settings.provenance.coordinate_disclaimer,
+        missing_exposure_policy=settings.provenance.missing_exposure_policy,
         units=settings.provenance.units,
         sector_sensitivity_assumptions=settings.sector_sensitivity.model_dump(),
         cascade_dependency_coefficients=settings.cascade.model_dump(),
+        uncertainty_profiles=settings.uncertainty.model_dump(),
         risk_weights=settings.risk_weights.model_dump(),
         quality_summary=quality_summary,
     )
+
+
+@app.get(
+    "/map/geojson",
+    response_model=GeoJSONFeatureCollectionResponse,
+    tags=["Map & Frontend"],
+    summary="GeoJSON Point FeatureCollection for MapLibre GL JS + Deck.gl",
+)
+def get_map_geojson(
+    target_temp_c: Optional[float] = Query(
+        default=None,
+        ge=settings.provenance.min_temp_c,
+        le=settings.provenance.max_temp_c,
+    ),
+    delta_temp_c: Optional[float] = Query(
+        default=None,
+        ge=settings.provenance.min_delta_temp_c,
+        le=settings.provenance.max_delta_temp_c,
+    ),
+    grid_capacity_reduction_pct: float = Query(default=0.0, ge=0.0, le=100.0),
+    water_disruption_input: float = Query(default=0.0, ge=0.0, le=1.0),
+    transport_disruption_input: float = Query(default=0.0, ge=0.0, le=1.0),
+    assumption_profile: AssumptionProfileName = Query(default="CENTRAL"),
+    db: Session = Depends(get_db),
+) -> GeoJSONFeatureCollectionResponse:
+    """Return map-ready Point GeoJSON (no fabricated polygons) and cascade connections."""
+    if target_temp_c is not None and delta_temp_c is not None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Provide either target_temp_c or delta_temp_c, not both.",
+        )
+
+    sim_out = run_simulation(
+        db=db,
+        target_temp_c=target_temp_c,
+        delta_temp_c=0.0 if (target_temp_c is None and delta_temp_c is None) else delta_temp_c,
+        grid_capacity_reduction_pct=grid_capacity_reduction_pct,
+        water_disruption_input=water_disruption_input,
+        transport_disruption_input=transport_disruption_input,
+        assumption_profile=assumption_profile,
+        persist=False,
+    )
+    geojson = build_geojson_feature_collection(sim_out)
+    return GeoJSONFeatureCollectionResponse.model_validate(geojson)

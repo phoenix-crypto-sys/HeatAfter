@@ -1,113 +1,159 @@
-# HeatAfter REST API Documentation
+# HeatAfter REST API & Frontend Integration Guide (v2)
 
 Base URL (local development): `http://127.0.0.1:8000`  
-Interactive Swagger UI: `http://127.0.0.1:8000/docs`  
-ReDoc UI: `http://127.0.0.1:8000/redoc`
+Swagger UI: `http://127.0.0.1:8000/docs`
 
----
-
-## CORS Configuration
-
-CORS origins are controlled by `CORS_ORIGINS` in `.env` (default allows `http://localhost:3000`, `http://127.0.0.1:3000`, `http://localhost:5173`, `http://127.0.0.1:5173`). Avoid setting `*` in production deployments.
+Intended frontend stack: **MapLibre GL JS + Deck.gl** (or optional Google Photorealistic 3D Tiles + Deck.gl). The backend exposes map-technology-independent JSON and RFC 7946 Point GeoJSON.
 
 ---
 
 ## Endpoints
 
-### 1. `GET /` — Service Discovery
-Returns project name, pilot city, version, `data_status`, and endpoint paths.
-
-### 2. `GET /health` — Health & DB Readiness
-Verifies database connectivity (`SELECT 1`) and confirms `zones_loaded` (`14`).
-
-**Example Response (`200 OK`):**
-```json
-{
-  "status": "ok",
-  "database": "connected",
-  "zones_loaded": 14,
-  "app_env": "development"
-}
-```
-
-### 3. `GET /zones` — List All 14 Zones
-Returns all canonical Hyderabad baseline zones ordered by `rank`, plus `data_status` and `temperature_disclaimer`.
-
-### 4. `GET /zones/{zone_id}` — Get Single Zone
-`zone_id` accepts:
-- URL slug (e.g., `dilsukhnagar`, `charminar-old-city`, `hitec-city`)
-- Integer rank (`1`..`14`)
-- Exact zone name (`Dilsukhnagar`)
-
-Returns `404 Not Found` if no matching zone exists.
-
-### 5. `GET /risk/rankings` — Risk Rankings & Component Breakdown
-Query parameters (all optional):
-- `delta_temp_c` (`float`, default `0.0`, range `[-5.0, 10.0]`)
-- `power_weight`, `water_weight`, `transport_weight`, `hospital_weight` (`float`, `0.0..1.0`, default `0.25`)
-- `cascade_weight` (`float`, `0.0..1.0`, default `0.10`)
-
-Returns `422 Unprocessable Content` if all 4 sector weights are `0`.
-
-### 6. `POST /simulate` — Run Heat Scenario Simulation
-**Request Body:**
-```json
-{
-  "scenario": "+2C",
-  "zone_id": null,
-  "persist": true
-}
-```
-Or custom temperature & custom weights:
-```json
-{
-  "delta_temp_c": 2.5,
-  "zone_id": "dilsukhnagar",
-  "weights": {
-    "power_weight": 0.4,
-    "water_weight": 0.2,
-    "transport_weight": 0.2,
-    "hospital_weight": 0.2,
-    "cascade_weight": 0.1
-  },
-  "persist": true
-}
-```
-- Preset `scenario` accepts `"baseline"`, `"+1C"`, `"+2C"`, `"+3C"`.
-- Returns `200 OK` with `run_id`, `results` (baseline/direct/indirect/final stress, edge-by-edge `dependency_impacts`, and `risk` breakdown), and `recommendations`.
-- Returns `404 Not Found` for unknown `zone_id` and `422 Unprocessable Content` for invalid `scenario` or out-of-bounds `delta_temp_c`.
-
-### 7. `GET /recommendations` — Priority Actions by Zone
-Optional query parameters:
-- `delta_temp_c` (`float`, default `0.0`)
-- `zone_id` (`string`, optional filter)
-
-### 8. `GET /metadata` — Provenance, Units & Assumptions
-Returns `dataset_version`, `data_status`, `confidence`, `units`, `temperature_disclaimer`, `sector_sensitivity_assumptions`, `cascade_dependency_coefficients`, `risk_weights`, and the automated `quality_summary`.
+| Method | Path | Purpose |
+| :--- | :--- | :--- |
+| `GET` | `/` | Service discovery & endpoint index |
+| `GET` | `/health` | DB readiness & zone count (`14`) |
+| `GET` | `/zones` | All 14 zones with `lat`, `lng`, baseline stresses, and provenance |
+| `GET` | `/zones/{zone_id}` | Single zone by slug (`dilsukhnagar`), name, or rank (`1`–`14`) |
+| `GET` | `/risk/rankings` | Ranked zones with `risk_direct`, `cascade_contribution`, `rank_change` |
+| `GET` | `/recommendations` | Zone-level priority actions & disclaimers |
+| `GET` | `/metadata` | Dataset provenance, disclaimers, units, and model assumptions |
+| `GET` | `/map/geojson` | GeoJSON `Point` FeatureCollection + `cascade_connections` |
+| `POST` | `/simulate` | Run conditional what-if heat + infrastructure disruption scenario |
+| `POST` | `/simulate/uncertainty` | Run scenario across `LOW`, `CENTRAL`, and `HIGH` assumption profiles |
 
 ---
 
-## Frontend Integration Example (JavaScript / React / Next.js)
+## Sample `POST /simulate` Request & Response
+
+**Request:**
+```json
+{
+  "scenario": "45C",
+  "grid_capacity_reduction_pct": 20,
+  "water_disruption_input": 0.1,
+  "transport_disruption_input": 0.0,
+  "zone_ids": ["dilsukhnagar"],
+  "assumption_profile": "CENTRAL",
+  "persist": true
+}
+```
+
+**Sample Response (abbreviated):**
+```json
+{
+  "run_id": 1,
+  "input_scenario": {
+    "scenario_name": "45C",
+    "assumption_profile": "CENTRAL",
+    "target_temp_c": 45.0,
+    "grid_capacity_reduction_pct": 20.0,
+    "water_disruption_input": 0.1,
+    "transport_disruption_input": 0.0,
+    "selected_zones": ["dilsukhnagar"]
+  },
+  "zone_count": 1,
+  "critical_infrastructure_sectors": ["electricity", "water", "transportation", "healthcare"],
+  "data_status": "synthetic_hybrid_scenario_input",
+  "results": [
+    {
+      "zone_slug": "dilsukhnagar",
+      "zone": "Dilsukhnagar",
+      "lat": 17.368784,
+      "lng": 78.524652,
+      "baseline_rank": 1,
+      "effective_temp_c": 45.0,
+      "heat_intensity": 0.6667,
+      "baseline_stress": { "power_stress": 0.64, "water_stress": 0.62, "transport_stress": 0.73, "hospital_stress": 0.75 },
+      "final_stress": { "power_stress": 0.7204, "water_stress": 0.6844, "transport_stress": 0.7615, "hospital_stress": 0.7859 },
+      "cascade": {
+        "effective_cascade_strength": 0.1972,
+        "dependency_chain_explanation": "Topological cascade (Heat/Grid -> Power [+0.080] -> Water [+0.010] & Transport [+0.004] -> Healthcare [+0.009])..."
+      },
+      "risk": {
+        "scenario_rank": 1,
+        "rank_change": 0,
+        "risk_direct": 0.738,
+        "cascade_contribution": 0.0197,
+        "risk_score": 0.7578,
+        "risk_level": "critical",
+        "color_rgb": [220, 38, 38]
+      }
+    }
+  ]
+}
+```
+
+---
+
+## Sample `GET /map/geojson?target_temp_c=45&grid_capacity_reduction_pct=20` Response
+
+```json
+{
+  "type": "FeatureCollection",
+  "metadata": {
+    "data_status": "synthetic_hybrid_scenario_input",
+    "coordinate_disclaimer": "Supplied lat/lng coordinates are locality map anchors for point/heatmap rendering, not surveyed administrative ward or zone polygon boundaries.",
+    "feature_count": 14
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "id": "dilsukhnagar",
+      "geometry": { "type": "Point", "coordinates": [78.524652, 17.368784] },
+      "properties": {
+        "zone_slug": "dilsukhnagar",
+        "zone": "Dilsukhnagar",
+        "scenario_rank": 1,
+        "rank_change": 0,
+        "effective_temp_c": 45.0,
+        "heat_intensity": 0.6667,
+        "power_stress": 0.7204,
+        "water_stress": 0.6844,
+        "transport_stress": 0.7615,
+        "hospital_stress": 0.7859,
+        "risk_score": 0.7578,
+        "risk_level": "critical",
+        "color_rgb": [220, 38, 38],
+        "extrusion_height_m": 909.4,
+        "geometry_disclaimer": "locality_anchor_point_not_surveyed_polygon"
+      }
+    }
+  ],
+  "cascade_connections": [
+    {
+      "zone_slug": "dilsukhnagar",
+      "zone": "Dilsukhnagar",
+      "anchor_coordinates": [78.524652, 17.368784],
+      "from_sector": "power",
+      "to_sector": "water",
+      "added_stress": 0.009686
+    }
+  ]
+}
+```
+
+---
+
+## MapLibre GL JS + Deck.gl Integration Snippet
 
 ```js
 const API_BASE = "http://127.0.0.1:8000";
 
-export async function fetchZones() {
-  const res = await fetch(`${API_BASE}/zones`);
+export async function loadScenarioGeoJSON(targetTempC = 45, gridReductionPct = 20) {
+  const url = `${API_BASE}/map/geojson?target_temp_c=${targetTempC}&grid_capacity_reduction_pct=${gridReductionPct}`;
+  const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
 
-export async function runHeatSimulation(deltaTempC, zoneId = null) {
-  const res = await fetch(`${API_BASE}/simulate`, {
+export async function runUncertaintyAnalysis(payload) {
+  const res = await fetch(`${API_BASE}/simulate/uncertainty`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ delta_temp_c: deltaTempC, zone_id: zoneId }),
+    body: JSON.stringify(payload),
   });
-  if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.detail || `HTTP ${res.status}`);
-  }
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
 ```

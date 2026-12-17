@@ -13,5 +13,7 @@ def render_map_view(df: pd.DataFrame | None = None) -> None:
 
     if {"lat", "lon"}.issubset(df.columns):
         st.map(df[["lat", "lon"]])
+    elif {"lat", "lng"}.issubset(df.columns):
+        st.map(df[["lat", "lng"]].rename(columns={"lng": "lon"}))
     else:
-        st.warning("Dataset is missing 'lat' and 'lon' columns required for mapping.")
+        st.warning("Dataset is missing 'lat' and 'lon'/'lng' columns required for mapping.")

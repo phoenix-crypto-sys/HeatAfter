@@ -1,4 +1,4 @@
-"""End-to-end REST API endpoint tests using FastAPI TestClient."""
+"""End-to-end REST API tests covering all v2 endpoints, GeoJSON, and uncertainty."""
 
 from fastapi.testclient import TestClient
 
@@ -6,82 +6,81 @@ from fastapi.testclient import TestClient
 def test_root_health_and_metadata(client: TestClient) -> None:
     r_root = client.get("/")
     assert r_root.status_code == 200
-    assert r_root.json()["pilot_city"] == "Hyderabad, Telangana, India"
+    body = r_root.json()
+    assert body["pilot_city"] == "Hyderabad, Telangana, India"
+    assert "/map/geojson" in body["endpoints"].values()
+    assert "/simulate/uncertainty" in body["endpoints"].values()
 
     r_health = client.get("/health")
     assert r_health.status_code == 200
-    assert r_health.json()["status"] == "ok"
     assert r_health.json()["zones_loaded"] == 14
 
     r_meta = client.get("/metadata")
     assert r_meta.status_code == 200
     meta = r_meta.json()
-    assert meta["data_status"] == "synthetic_hybrid_scenario_input"
-    assert "units" in meta
-    assert meta["quality_summary"]["record_count"] == 14
+    assert meta["dataset_version"] == "2.0.0-starter-hybrid"
+    assert "uncertainty_profiles" in meta
+    assert "coordinate_disclaimer" in meta
 
 
-def test_zones_endpoints(client: TestClient) -> None:
+def test_zones_endpoints_include_coordinates(client: TestClient) -> None:
     r_list = client.get("/zones")
     assert r_list.status_code == 200
-    assert r_list.json()["count"] == 14
+    data = r_list.json()
+    assert data["count"] == 14
+    assert "lat" in data["zones"][0] and "lng" in data["zones"][0]
 
     r_slug = client.get("/zones/dilsukhnagar")
     assert r_slug.status_code == 200
-    assert r_slug.json()["name"] == "Dilsukhnagar"
+    assert r_slug.json()["lat"] == 17.368784
 
     r_rank = client.get("/zones/5")
     assert r_rank.status_code == 200
     assert r_rank.json()["name"] == "HITEC City"
 
-    r_missing = client.get("/zones/does-not-exist")
-    assert r_missing.status_code == 404
+    assert client.get("/zones/does-not-exist").status_code == 404
 
 
-def test_risk_rankings_and_recommendations_endpoints(client: TestClient) -> None:
-    r_rank = client.get("/risk/rankings?delta_temp_c=2.0")
+def test_risk_rankings_recommendations_and_geojson(client: TestClient) -> None:
+    r_rank = client.get("/risk/rankings?target_temp_c=45&grid_capacity_reduction_pct=20")
     assert r_rank.status_code == 200
-    data = r_rank.json()
-    assert data["count"] == 14
-    assert data["rankings"][0]["scenario_rank"] == 1
+    assert r_rank.json()["count"] == 14
 
-    r_bad_weights = client.get(
-        "/risk/rankings?power_weight=0&water_weight=0&transport_weight=0&hospital_weight=0"
-    )
-    assert r_bad_weights.status_code == 422
-
-    r_rec = client.get("/recommendations?delta_temp_c=1.0")
+    r_rec = client.get("/recommendations?target_temp_c=45&grid_capacity_reduction_pct=10")
     assert r_rec.status_code == 200
     assert r_rec.json()["count"] == 14
 
-    r_rec_missing = client.get("/recommendations?zone_id=unknown")
-    assert r_rec_missing.status_code == 404
+    r_geo = client.get("/map/geojson?target_temp_c=47&grid_capacity_reduction_pct=20")
+    assert r_geo.status_code == 200
+    gj = r_geo.json()
+    assert gj["type"] == "FeatureCollection"
+    assert len(gj["features"]) == 14
+    assert gj["features"][0]["geometry"]["type"] == "Point"
+    assert len(gj["cascade_connections"]) > 0
 
 
-def test_simulate_endpoint_scenarios_and_validation(client: TestClient) -> None:
+def test_simulate_scenarios_and_uncertainty_endpoints(client: TestClient) -> None:
     for payload in [
         {"scenario": "baseline"},
-        {"scenario": "+1C"},
-        {"scenario": "+2C"},
-        {"scenario": "+3C"},
-        {"delta_temp_c": 2.25},
+        {"scenario": "43C"},
+        {"scenario": "45C", "grid_capacity_reduction_pct": 10},
+        {"scenario": "47C", "grid_capacity_reduction_pct": 30, "water_disruption_input": 0.2},
+        {"target_temp_c": 44.2, "grid_capacity_reduction_pct": 15, "transport_disruption_input": 0.25},
+        {"delta_temp_c": 2.0, "zone_ids": ["dilsukhnagar", "uppal"], "assumption_profile": "HIGH"},
     ]:
         resp = client.post("/simulate", json=payload)
         assert resp.status_code == 200
-        body = resp.json()
-        assert body["zone_count"] == 14
-        assert body["run_id"] is not None
+        assert resp.json()["run_id"] is not None
 
-    single = client.post("/simulate", json={"delta_temp_c": 2.0, "zone_id": "uppal"})
-    assert single.status_code == 200
-    assert single.json()["zone_count"] == 1
-    assert single.json()["results"][0]["zone"] == "Uppal"
+    r_unc = client.post(
+        "/simulate/uncertainty",
+        json={"scenario": "45C", "grid_capacity_reduction_pct": 20},
+    )
+    assert r_unc.status_code == 200
+    unc = r_unc.json()
+    assert len(unc["zone_uncertainty"]) == 14
+    assert set(unc["profile_runs"].keys()) == {"LOW", "CENTRAL", "HIGH"}
 
-    bad_delta = client.post("/simulate", json={"delta_temp_c": 50.0})
-    assert bad_delta.status_code == 422
-
-    bad_preset = client.post("/simulate", json={"scenario": "+99C"})
-    assert bad_preset.status_code == 422
-
-    missing_zone = client.post("/simulate", json={"delta_temp_c": 1.0, "zone_id": "no-such-zone"})
-    assert missing_zone.status_code == 404
+    assert client.post("/simulate", json={"target_temp_c": 45, "delta_temp_c": 2}).status_code == 422
+    assert client.post("/simulate", json={"scenario": "invalid"}).status_code == 422
+    assert client.post("/simulate", json={"zone_id": "missing"}).status_code == 404

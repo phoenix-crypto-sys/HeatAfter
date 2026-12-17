@@ -9,7 +9,9 @@
     "hospital_stress": 0.75,
     "cascade_strength": 0.14,
     "risk_direct": 0.69,
-    "risk_score": 0.7
+    "risk_score": 0.7,
+    "lat": 17.368784,
+    "lng": 78.524652
   },
   {
     "rank": 2,
@@ -21,7 +23,9 @@
     "hospital_stress": 0.71,
     "cascade_strength": 0.0,
     "risk_direct": 0.63,
-    "risk_score": 0.63
+    "risk_score": 0.63,
+    "lat": 17.361602,
+    "lng": 78.474642
   },
   {
     "rank": 3,
@@ -33,7 +37,9 @@
     "hospital_stress": 0.7,
     "cascade_strength": 0.0,
     "risk_direct": 0.63,
-    "risk_score": 0.63
+    "risk_score": 0.63,
+    "lat": 17.348426,
+    "lng": 78.550959
   },
   {
     "rank": 4,
@@ -45,7 +51,9 @@
     "hospital_stress": 0.67,
     "cascade_strength": 0.06,
     "risk_direct": 0.63,
-    "risk_score": 0.63
+    "risk_score": 0.63,
+    "lat": 17.400772,
+    "lng": 78.560495
   },
   {
     "rank": 5,
@@ -57,7 +65,9 @@
     "hospital_stress": 0.47,
     "cascade_strength": 0.21,
     "risk_direct": 0.56,
-    "risk_score": 0.58
+    "risk_score": 0.58,
+    "lat": 17.449005,
+    "lng": 78.383138
   },
   {
     "rank": 6,
@@ -69,7 +79,9 @@
     "hospital_stress": 0.59,
     "cascade_strength": 0.0,
     "risk_direct": 0.54,
-    "risk_score": 0.54
+    "risk_score": 0.54,
+    "lat": 17.394263,
+    "lng": 78.434251
   },
   {
     "rank": 7,
@@ -81,7 +93,9 @@
     "hospital_stress": 0.45,
     "cascade_strength": 0.17,
     "risk_direct": 0.52,
-    "risk_score": 0.54
+    "risk_score": 0.54,
+    "lat": 17.528609,
+    "lng": 78.267425
   },
   {
     "rank": 8,
@@ -93,7 +107,9 @@
     "hospital_stress": 0.5,
     "cascade_strength": 0.0,
     "risk_direct": 0.53,
-    "risk_score": 0.53
+    "risk_score": 0.53,
+    "lat": 17.433859,
+    "lng": 78.502051
   },
   {
     "rank": 9,
@@ -105,7 +121,9 @@
     "hospital_stress": 0.53,
     "cascade_strength": 0.0,
     "risk_direct": 0.52,
-    "risk_score": 0.52
+    "risk_score": 0.52,
+    "lat": 17.493084,
+    "lng": 78.405441
   },
   {
     "rank": 10,
@@ -117,7 +135,9 @@
     "hospital_stress": 0.44,
     "cascade_strength": 0.0,
     "risk_direct": 0.5,
-    "risk_score": 0.5
+    "risk_score": 0.5,
+    "lat": 17.446195,
+    "lng": 78.463016
   },
   {
     "rank": 11,
@@ -129,7 +149,9 @@
     "hospital_stress": 0.42,
     "cascade_strength": 0.0,
     "risk_direct": 0.48,
-    "risk_score": 0.48
+    "risk_score": 0.48,
+    "lat": 17.440892,
+    "lng": 78.39163
   },
   {
     "rank": 12,
@@ -141,7 +163,9 @@
     "hospital_stress": 0.35,
     "cascade_strength": 0.0,
     "risk_direct": 0.45,
-    "risk_score": 0.45
+    "risk_score": 0.45,
+    "lat": 17.443622,
+    "lng": 78.351964
   },
   {
     "rank": 13,
@@ -153,7 +177,9 @@
     "hospital_stress": 0.33,
     "cascade_strength": 0.0,
     "risk_direct": 0.4,
-    "risk_score": 0.4
+    "risk_score": 0.4,
+    "lat": 17.240283,
+    "lng": 78.429358
   },
   {
     "rank": 14,
@@ -165,6 +191,8 @@
     "hospital_stress": 0.23,
     "cascade_strength": 0.0,
     "risk_direct": 0.33,
-    "risk_score": 0.33
+    "risk_score": 0.33,
+    "lat": 17.432589,
+    "lng": 78.407069
   }
 ]
